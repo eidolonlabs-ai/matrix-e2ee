@@ -31,6 +31,20 @@ Running Matrix E2EE directly inside a Python/Node app (`matrix-nio[e2e]`, `matri
 5. **Accurate Group-Room Metadata & Governance-Friendly Invites:**
    Caches and refreshes `JoinedMembers` + `m.room.name` on membership changes (so callers can reliably distinguish 1:1 DMs from multi-party group rooms) and defaults to `AUTO_JOIN_INVITES=false` — returning structured `invites` so enterprise control planes can require human approval before calling `POST /internal/join`.
 
+### How It Compares to Existing Matrix E2EE Options
+
+Before building `matrix-e2ee`, we evaluated the existing open-source ecosystem for running dozens of E2EE Matrix agents on stateless cloud containers:
+
+| Option | Crypto Engine | Key Store | Headless Auto Cross-Signing | Multi-Account Stateless Cloud Fit |
+|---|---|---|---|---|
+| **[Pantalaimon](https://github.com/matrix-org/pantalaimon)** | Deprecated C `libolm` (`python-olm`) | Local SQLite files only | Manual CLI (`panctl`) | Desktop-oriented; spawns permanent background `/sync` loops in RAM and loses keys on ephemeral container disks |
+| **`matrix-nio[e2e]`** | C `libolm` or Rust `vodozemac` FFI | Local SQLite files only | Not built-in | Couples Python versions/FFI wheels to your main app container; requires sticky volumes per worker |
+| **`matrix-rust-sdk`** | Rust `vodozemac` | SQLite / IndexedDB (client-focused) | Yes | Built for single-user mobile/web apps; no official PostgreSQL `CryptoStore` or language-agnostic HTTP daemon |
+| **`mautrix-*` Bridges** | `mautrix-go` + `goolm` | **PostgreSQL (`SQLCryptoStore`)** | **Yes** | Battle-tested at Beeper scale, **but** embedded inside chat-specific bridges (Slack/Discord/WhatsApp) or static Homeserver AppService YAML namespaces |
+| **`matrix-e2ee` (this repo)** | **Upstream `mautrix-go` + `goolm` (`CGO_ENABLED=0`)** | **PostgreSQL (`SQLCryptoStore`)** | **Yes (auto + retry)** | **~650 lines of thin HTTP glue** exposing `mautrix-go`'s Postgres `OlmMachine` to any language over 4 JSON endpoints |
+
+> **Zero Custom Crypto:** `matrix-e2ee` does **not** roll its own cryptography or ratchet persistence. 100% of the Olm/Megolm protocol implementation, `goolm` primitives, cross-signing, replay protection, and the 11 PostgreSQL crypto tables come unmodified from upstream [`mautrix-go`](https://github.com/mautrix/go).
+
 ---
 
 ## Architecture & E2EE Flow
