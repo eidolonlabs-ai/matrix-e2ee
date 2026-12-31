@@ -1,0 +1,34 @@
+# Example Fly.io Private 6PN Sidecar Configuration
+# Deploy strictly on private networking (no `[http_service]` / no public IP) so only
+# your internal services can reach `http://<app-name>.internal:8092`.
+#
+# Secrets required (`fly secrets set`):
+#   DATABASE_URL="postgres://..."
+#   MATRIX_E2EE_SECRET="$(openssl rand -hex 32)"
+#   MATRIX_E2EE_PICKLE_KEY="$(openssl rand -hex 32)"
+
+app = "my-matrix-e2ee"
+primary_region = "iad"
+
+[build]
+  image = "ghcr.io/eidolonlabs-ai/matrix-e2ee:0.1.0"
+
+[env]
+  PORT = "8092"
+  MATRIX_HOMESERVER_URL = "https://matrix.example.com"
+  AUTO_JOIN_INVITES = "false"
+
+[checks]
+  [checks.health]
+    port = 8092
+    type = "http"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1

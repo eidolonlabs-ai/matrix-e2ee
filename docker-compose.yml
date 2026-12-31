@@ -1,0 +1,74 @@
+# Local Quickstart Stack: PostgreSQL 16 + Tuwunel Matrix Homeserver + matrix-e2ee Sidecar
+#
+# Usage:
+#   cp .env.example .env
+#   docker compose up -d
+#   curl -s http://127.0.0.1:8092/health
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-matrix_e2ee}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-postgres-password}
+      POSTGRES_DB: ${POSTGRES_DB:-matrix_e2ee}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-matrix_e2ee} -d $${POSTGRES_DB:-matrix_e2ee}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  tuwunel:
+    image: ghcr.io/matrix-construct/tuwunel:v2.1.1
+    restart: unless-stopped
+    environment:
+      TUWUNEL_SERVER_NAME: ${TUWUNEL_SERVER_NAME:-localhost}
+      TUWUNEL_DATABASE_PATH: /var/lib/tuwunel
+      TUWUNEL_PORT: "6167"
+      TUWUNEL_ADDRESS: "0.0.0.0"
+      TUWUNEL_ALLOW_REGISTRATION: ${TUWUNEL_ALLOW_REGISTRATION:-true}
+      TUWUNEL_REGISTRATION_TOKEN: ${TUWUNEL_REGISTRATION_TOKEN:-local-dev-reg-token}
+      TUWUNEL_ALLOW_FEDERATION: ${TUWUNEL_ALLOW_FEDERATION:-false}
+    ports:
+      - "127.0.0.1:6167:6167"
+    volumes:
+      - tuwunel_data:/var/lib/tuwunel
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:6167/_matrix/client/versions >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  matrix-e2ee:
+    image: ${MATRIX_E2EE_IMAGE:-ghcr.io/eidolonlabs-ai/matrix-e2ee:0.1.0}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tuwunel:
+        condition: service_started
+    environment:
+      PORT: "8092"
+      MATRIX_HOMESERVER_URL: ${MATRIX_HOMESERVER_URL:-http://tuwunel:6167}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-matrix_e2ee}:${POSTGRES_PASSWORD:-local-dev-postgres-password}@postgres:5432/${POSTGRES_DB:-matrix_e2ee}?sslmode=disable
+      MATRIX_E2EE_SECRET: ${MATRIX_E2EE_SECRET:?Set MATRIX_E2EE_SECRET in .env (e.g. openssl rand -hex 32)}
+      MATRIX_E2EE_PICKLE_KEY: ${MATRIX_E2EE_PICKLE_KEY:?Set MATRIX_E2EE_PICKLE_KEY in .env (e.g. openssl rand -hex 32)}
+      AUTO_JOIN_INVITES: ${AUTO_JOIN_INVITES:-false}
+    ports:
+      # Bind to loopback only — never expose /internal/* to the public internet
+      - "127.0.0.1:8092:8092"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8092/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pg_data:
+  tuwunel_data:

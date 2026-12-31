@@ -1,5 +1,9 @@
 .git
 .github
 .env
+.env.example
 dist
-README.md
+docs
+docker-compose.yml
+fly.toml.example
+*.md
